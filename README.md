@@ -67,6 +67,8 @@ first init.
 | `chezmoi cd`                | Drop into the source tree (the repo) |
 | `chezmoi edit-config`       | Edit `~/.config/chezmoi/chezmoi.toml` (e.g. switch profile) |
 | `brew_drift`                | List Homebrew leaves / casks installed but not in `~/.Brewfile` |
+| `new_gh_repo`               | Create a personal repository and require full-length commit SHAs for actions before the first push if GitHub Actions is enabled |
+| `audit_gh_repos [REPO]`     | Check all personal repositories or specify one by name, as in `audit_gh_repos dotfiles`. Use `--report-only` to skip interactive repairs. |
 
 ## Switching profile later
 
