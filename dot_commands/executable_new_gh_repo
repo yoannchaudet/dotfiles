@@ -116,12 +116,16 @@ summary() {
   printf '  URL:      https://github.com/%s/%s\n' "$OWNER" "$name"
   printf '  Local:    %s\n' "$path"
   printf '  Settings: delete-branch-on-merge, auto-merge, squash(PR title / commit messages), wiki/projects/discussions off\n'
+  printf '  Actions:  full-length commit SHAs required when Actions is enabled\n'
   printf '  Ruleset:  default-branch — deletion, non-fast-forward, PR required; copilot review %s\n' "$copilot_status"
   printf '\n'
 }
 
 existing_mode() {
   local default_name name visibility
+  if ! git rev-parse --verify --quiet HEAD >/dev/null; then
+    err "no commits to push"; exit 1
+  fi
   default_name=$(basename "$PWD")
 
   name=$(gum input --header "Repo name:" --value "$default_name")
@@ -140,9 +144,14 @@ existing_mode() {
   gh repo create "${OWNER}/${name}" \
     "--${visibility}" \
     --source=. \
-    --remote=origin \
-    --push
+    --remote=origin
 
+  # The first push can trigger workflows, but must precede branch protection.
+  apply_actions_pinning "$name"
+  # Keep the HTTPS authentication that gh repo create --push provides.
+  git -c credential.https://github.com.helper= \
+    -c 'credential.https://github.com.helper=!gh auth git-credential' \
+    push --set-upstream origin HEAD
   apply_settings "$name"
   apply_ruleset "$name" "$visibility"
   summary "$name" "$PWD" "$visibility"
@@ -174,6 +183,7 @@ new_mode() {
     gh repo create "${OWNER}/${name}" "--${visibility}" --clone
   )
 
+  apply_actions_pinning "$name"
   apply_settings "$name"
   apply_ruleset "$name" "$visibility"
   summary "$name" "$target" "$visibility"

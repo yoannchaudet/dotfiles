@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
-# audit_gh_repos — scan all non-fork, non-archived personal repos under
+# audit_gh_repos — scan one or all non-fork, non-archived personal repos under
 # yoannchaudet/ and compare them to the standard applied by new_gh_repo.
 # Prints a compact drift report, then walks through drifted repos one by
 # one offering to bring each into compliance.
 #
 # Usage:
-#   audit_gh_repos [-h|--help]
+#   audit_gh_repos [-h|--help] [--report-only] [REPO]
 #
 # Internal:
 #   audit_gh_repos --_audit-one REPO   # used by the parallel scan
@@ -28,7 +28,11 @@ audit_gh_repos — scan personal repos under yoannchaudet/ for drift against
 the standard applied by new_gh_repo, and interactively fix drifted repos.
 
 Usage:
-  audit_gh_repos [-h|--help] [--report-only]
+  audit_gh_repos [-h|--help] [--report-only] [REPO]
+
+Pass a repository name such as dotfiles to check only that repository.
+Omit REPO to check all personal repositories. Both modes exclude forks
+and archived repositories.
 
 Flags:
   --report-only   Print the drift report and exit (no interactive fix loop).
@@ -65,7 +69,7 @@ preflight() {
 # --- audit a single repo --------------------------------------------------
 #
 # Emit one JSON line:
-#   {name, visibility, drift_count, missing_settings: [...],
+#   {name, visibility, drift_count, missing_settings: [...], missing_sha_pinning,
 #    missing_rules: [...], unexpected_rules: [...], error?: "..."}
 #
 audit_one() {
@@ -79,13 +83,30 @@ audit_one() {
   fi
 
   local visibility
-  visibility=$(jq -r '.visibility // if .private then "private" else "public" end' <<<"$settings")
+  if ! visibility=$(jq -er --arg owner "$OWNER" '
+    select(.owner.login == $owner and (.fork|not) and (.archived|not))
+    | .visibility // if .private then "private" else "public" end
+  ' <<<"$settings"); then
+    jq -cn --arg n "$name" --arg owner "$OWNER" \
+      '{name:$n, visibility:null, error:"expected a non-archived, non-fork repository owned by \($owner)",
+        drift_count:99, missing_settings:[], missing_rules:[], unexpected_rules:[]}'
+    return
+  fi
 
   local missing_settings
   missing_settings=$(jq -c \
     --argjson actual "$settings" \
     --argjson expected "$STANDARD_SETTINGS_JSON" \
     -n '[$expected | to_entries[] | select($actual[.key] != .value) | .key]')
+
+  local actions_update missing_sha_pinning=false
+  if ! actions_update=$(actions_pinning_update "$name" 2>/dev/null); then
+    jq -cn --arg n "$name" --arg v "$visibility" \
+      '{name:$n, visibility:$v, error:"Actions permissions fetch failed",
+        drift_count:99, missing_settings:[], missing_rules:[], unexpected_rules:[]}'
+    return
+  fi
+  [[ -n "$actions_update" ]] && missing_sha_pinning=true
 
   # Active rulesets on this repo
   local rulesets_list
@@ -152,17 +173,25 @@ audit_one() {
 
   jq -cn --arg n "$name" --arg v "$visibility" \
     --argjson ms "$missing_settings" \
+    --argjson pin "$missing_sha_pinning" \
     --argjson mr "$missing_rules" \
     --argjson ur "$unexpected_rules" \
     '{name:$n, visibility:$v, missing_settings:$ms, missing_rules:$mr,
-      unexpected_rules:$ur,
-      drift_count: (($ms | length) + ($mr | length) + ($ur | length))}'
+      missing_sha_pinning:$pin, unexpected_rules:$ur,
+      drift_count: (($ms | length) + ($mr | length) + ($ur | length)
+                    + (if $pin then 1 else 0 end))}'
 }
 
 # --- main flow ------------------------------------------------------------
 
 run_audit() {
   local report_file=$1
+  local repo=$2
+  if [[ -n "$repo" ]]; then
+    printf 'Scanning %s/%s...\n' "$OWNER" "$repo" >&2
+    audit_one "$repo" >"$report_file"
+    return
+  fi
   : >"$report_file"
 
   # Use REST (paginated) instead of `gh repo list` (GraphQL) to keep within
@@ -234,6 +263,9 @@ print_report() {
 
     local parts=()
     while read -r s; do parts+=("$(short_setting_name "$s")"); done < <(jq -r '.missing_settings[]' <<<"$line")
+    if jq -e '.missing_sha_pinning' <<<"$line" >/dev/null; then
+      parts+=("actions:sha-pinning")
+    fi
     while read -r r; do parts+=("$(short_rule_name "$r")"); done < <(jq -r '.missing_rules[]' <<<"$line")
     while read -r r; do parts+=("remove:$(short_rule_name "$r")"); done < <(jq -r '.unexpected_rules[]' <<<"$line")
     local joined
@@ -265,7 +297,9 @@ print_drift_detail() {
     cur=$(jq -r --arg k "$key" '.[$k] // "n/a"' <<<"$actual")
     printf '    %-32s  %s → %s\n' "$key" "$cur" "$exp"
   done < <(jq -r '.missing_settings[]' <<<"$line")
-  if [[ "$(jq -r '.missing_settings | length' <<<"$line")" == 0 ]]; then
+  if jq -e '.missing_sha_pinning' <<<"$line" >/dev/null; then
+    printf '    %-32s  not required → required\n' "sha_pinning_required"
+  elif [[ "$(jq -r '.missing_settings | length' <<<"$line")" == 0 ]]; then
     printf '    (none)\n'
   fi
 
@@ -303,6 +337,11 @@ apply_fix_for_repo() {
       return 1
     fi
   fi
+  if jq -e '.missing_sha_pinning' <<<"$line" >/dev/null; then
+    if ! apply_actions_pinning "$name"; then
+      return 1
+    fi
+  fi
   if [[ "$missing_rules_count" -gt 0 ]]; then
     if ! apply_ruleset "$name" "$visibility"; then
       return 1
@@ -324,7 +363,11 @@ fix_loop() {
   drifted_lines=$(jq -cs 'sort_by(-.drift_count, .name) | .[] | select(.drift_count > 0 and (.error // null) == null)' "$report_file")
 
   if [[ -z "$drifted_lines" ]]; then
-    gum style --foreground 82 --bold "All repos compliant — nothing to fix."
+    if jq -se 'any(.[]; .error != null)' "$report_file" >/dev/null; then
+      gum style --bold "No drift to repair among repositories checked successfully."
+    else
+      gum style --foreground 82 --bold "All repos compliant — nothing to fix."
+    fi
     return
   fi
 
@@ -390,18 +433,26 @@ fix_loop() {
 }
 
 main() {
-  local report_only=false
-  case "${1:-}" in
-    --_audit-one)
-      shift
-      audit_one "${1:?repo name required}"
-      exit 0
-      ;;
-    -h|--help) usage; exit 0 ;;
-    --report-only) report_only=true ;;
-    "") ;;
-    *) err "unknown argument: $1"; usage; exit 1 ;;
-  esac
+  local report_only=false repo=""
+  if [[ "${1:-}" == --_audit-one ]]; then
+    audit_one "${2:?repo name required}"
+    return
+  fi
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -h|--help) usage; exit 0 ;;
+      --report-only) report_only=true ;;
+      -*) err "unknown argument: $1"; usage; exit 1 ;;
+      ""|.|..|*[!A-Za-z0-9._-]*) err "invalid repository name: $1"; exit 1 ;;
+      *)
+        if [[ -n "$repo" ]]; then
+          err "specify only one repository"; exit 1
+        fi
+        repo=$1
+        ;;
+    esac
+    shift
+  done
 
   preflight
 
@@ -410,8 +461,11 @@ main() {
   # shellcheck disable=SC2064
   trap "rm -f '$report_file'" EXIT
 
-  run_audit "$report_file"
+  run_audit "$report_file" "$repo"
   print_report "$report_file"
+  if [[ -n "$repo" ]] && jq -e '.error != null' "$report_file" >/dev/null; then
+    return 1
+  fi
   if ! $report_only; then
     fix_loop "$report_file"
   fi

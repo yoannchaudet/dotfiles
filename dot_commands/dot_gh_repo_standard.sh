@@ -10,6 +10,8 @@
 #   forbidden_rules <visibility>        — prohibited rule types
 #   standard_ruleset_json <visibility>  — ruleset payload to create
 #   apply_settings <name>   — apply the standard settings to a repo
+#   actions_pinning_update <name> — Actions permissions payload, if needed
+#   apply_actions_pinning <name>  — require full-length commit SHAs for actions
 #   apply_ruleset <name> <visibility>    — create the standard ruleset
 #   remove_forbidden_rules <name> <visibility>
 #                                         remove prohibited rules in place
@@ -88,6 +90,34 @@ apply_settings() {
     gh api -X PATCH "repos/${OWNER}/${name}" --input "$tmp" >/dev/null || rc=$?
   rm -f "$tmp"
   return $rc
+}
+
+# The permissions PUT requires enabled. Keep the current allowlist policy
+# and leave disabled repositories alone.
+actions_pinning_update() {
+  local name=$1
+  gh api "repos/${OWNER}/${name}/actions/permissions" | jq -cer '
+    if (.enabled | type) != "boolean" then error("invalid Actions permissions")
+    elif .enabled == false or .sha_pinning_required == true then ""
+    else
+      {enabled, allowed_actions, sha_pinning_required: true}
+      | map_values(select(. != null))
+    end
+  '
+}
+
+apply_actions_pinning() {
+  local name=$1
+  local update tmp rc=0
+  update=$(actions_pinning_update "$name") || return 1
+  [[ -n "$update" ]] || return 0
+
+  tmp=$(mktemp -t gh_repo_actions.XXXXXX.json) || return 1
+  printf '%s' "$update" >"$tmp"
+  gum spin --title "Requiring full-length action SHAs on ${name}..." -- \
+    gh api -X PUT "repos/${OWNER}/${name}/actions/permissions" --input "$tmp" >/dev/null || rc=$?
+  rm -f "$tmp"
+  return "$rc"
 }
 
 # Create the standard ruleset, or update it in place while preserving unrelated
