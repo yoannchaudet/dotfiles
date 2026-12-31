@@ -3,8 +3,11 @@
 set -euo pipefail
 
 url="https://github.com/ryanoasis/nerd-fonts/releases/download/v3.0.2/Mononoki.zip"
+font_dir="$HOME/Library/Fonts"
 
-if find "$HOME/Library/Fonts" -type f -iname "mononoki*" | grep -q .; then
+mkdir -p "$font_dir"
+
+if find "$font_dir" -type f -iname "mononoki*" | grep -q .; then
   echo "Mononoki already installed"
   exit 0
 fi
@@ -19,6 +22,6 @@ echo "Extracting font files..."
 unzip "$temp_dir/font.zip" -d "$temp_dir"
 
 echo "Installing fonts..."
-cp -R "$temp_dir"/*.ttf "$HOME/Library/Fonts"
+cp -R "$temp_dir"/*.ttf "$font_dir"
 
 echo "Fonts installed successfully!"
