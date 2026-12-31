@@ -31,6 +31,7 @@ After cloning, `chezmoi init` reads it directly.
 ├── dot_commands/                            # → ~/.commands/  (on PATH)
 │   ├── edit_dotfiles                        # executable bit preserved from source
 │   └── ...
+├── run_before_05-link-bitwarden-ssh-agent.sh # links the Mac App Store socket if needed
 ├── run_once_before_10-install-brew.sh.tmpl  # installs Homebrew (once per machine)
 ├── run_onchange_after_20-brew-bundle.sh.tmpl# `brew bundle --global` (reruns on Brewfile change)
 ├── run_once_after_30-make-fish-default.sh.tmpl
@@ -138,7 +139,10 @@ Commits are signed with an **SSH** key (`gpg.format = ssh`), not GPG.
 `user.signingkey` points at `~/.ssh/id_ed25519.pub`, but **the matching
 private key is not on disk** — it lives in the **Bitwarden Desktop SSH
 agent** (`~/.bitwarden-ssh-agent.sock`). `git`/`ssh-keygen -Y sign` reaches
-that key through `SSH_AUTH_SOCK`.
+that key through `SSH_AUTH_SOCK`. On each apply, the `05-` hook links
+`~/.bitwarden-ssh-agent.sock` to the Mac App Store build's container socket
+if the socket exists and the home path is unused. It never replaces an
+existing socket or symlink.
 
 Two things must set `SSH_AUTH_SOCK` so signing works everywhere:
 
