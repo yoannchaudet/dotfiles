@@ -21,7 +21,8 @@ first init.
 3. **Set up your SSH key in Bitwarden** (used for both Git signing and
    GitHub auth):
 
-    - Install the Bitwarden desktop app and sign in.
+    - Install the [Bitwarden desktop app](https://bitwarden.com/download/)
+      separately and sign in.
     - In **Settings → SSH agent**, enable *Use Bitwarden as SSH agent*.
     - Create (or import) an SSH key item in your vault.
     - Copy the public key from the Bitwarden item and save it to
@@ -29,9 +30,9 @@ first init.
       `dot_gitconfig.tmpl`). Then `pbcopy < ~/.ssh/id_ed25519.pub` and
       upload it to your GitHub account twice — as an *SSH key* **and**
       as a *signing key*.
-    - The Homebrew cask install of Bitwarden exposes the agent socket
-      at `~/.bitwarden-ssh-agent.sock`; both `~/.ssh/config`
-      (`IdentityAgent`) and fish (`SSH_AUTH_SOCK`) point at it.
+    - Check that the agent socket is at `~/.bitwarden-ssh-agent.sock`.
+      Both `~/.ssh/config` (`IdentityAgent`) and fish (`SSH_AUTH_SOCK`)
+      use this path.
 
     Bitwarden must be **running and unlocked** for SSH auth and Git
     signing to work; every use surfaces an approval prompt in the
