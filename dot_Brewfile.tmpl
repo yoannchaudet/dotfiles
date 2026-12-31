@@ -31,8 +31,7 @@ cask "orbstack"
 
 # Infrastructure / cloud
 brew "tfenv"
-brew "tflint"
-brew "azure-cli"
+cask "azure-cli"
 cask "microsoft-azure-storage-explorer"
 
 # .NET / PowerShell
@@ -41,7 +40,7 @@ cask "dotnet-sdk"
 
 # Static site / web
 brew "hugo"
-brew "sass/sass/sass"
+brew "dart-sass"
 
 # Core CLI utilities
 brew "curl"
@@ -60,8 +59,8 @@ brew "exiftool"
 cask "gimp"
 
 # AI tooling
-brew "anomalyco/tap/opencode"
 cask "copilot-cli"
+cask "t3-code"
 
 # Editors
 cask "visual-studio-code"
@@ -73,8 +72,7 @@ cask "itsycal"
 cask "clipy"
 cask "shottr"
 
-# Security & storage
-cask "bitwarden"
+# Storage
 cask "google-drive"
 
 {{ if eq .profile "work" -}}
@@ -144,6 +142,5 @@ cask "vlc"
 
 # Utilities
 cask "db-browser-for-sqlite"
-cask "dupeguru"
 cask "jump-desktop-connect"
 {{- end }}
