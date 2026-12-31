@@ -30,9 +30,17 @@ first init.
       `dot_gitconfig.tmpl`). Then `pbcopy < ~/.ssh/id_ed25519.pub` and
       upload it to your GitHub account twice — as an *SSH key* **and**
       as a *signing key*.
-    - Check that the agent socket is at `~/.bitwarden-ssh-agent.sock`.
-      Both `~/.ssh/config` (`IdentityAgent`) and fish (`SSH_AUTH_SOCK`)
-      use this path.
+    - If you installed Bitwarden from the Mac App Store, use its container
+      socket for the initial SSH clone. Run this before step 4:
+
+      ```sh
+      export SSH_AUTH_SOCK="$HOME/Library/Containers/com.bitwarden.desktop/Data/.bitwarden-ssh-agent.sock"
+      ```
+
+      When the container socket exists and `~/.bitwarden-ssh-agent.sock`
+      is unused, `chezmoi apply` creates a symlink there for SSH, fish,
+      and Git signing. If you enable the agent later, run `chezmoi apply`
+      again with Bitwarden running.
 
     Bitwarden must be **running and unlocked** for SSH auth and Git
     signing to work; every use surfaces an approval prompt in the
