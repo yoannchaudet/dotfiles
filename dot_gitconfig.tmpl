@@ -8,6 +8,13 @@
 	default = current
 [credential]
 	helper = osxkeychain
+# GitHub over HTTPS, authenticated by the gh CLI (empty helper resets the list)
+[credential "https://github.com"]
+	helper =
+	helper = !/opt/homebrew/bin/gh auth git-credential
+[credential "https://gist.github.com"]
+	helper =
+	helper = !/opt/homebrew/bin/gh auth git-credential
 [filter "lfs"]
 	smudge = git-lfs smudge -- %f
 	process = git-lfs filter-process
