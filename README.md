@@ -49,7 +49,7 @@ first init.
 4. **Bootstrap with chezmoi**:
 
     ```sh
-    chezmoi init --apply git@github.com:yoannchaudet/dotfiles.git
+    chezmoi init --apply https://github.com/yoannchaudet/dotfiles.git
     ```
 
     You will be asked once:
